@@ -14,6 +14,7 @@ from actions.manual_series_tvdb_scraper import (
     format_tvdb_episode_name,
     get_tvdb_cache_key,
 )
+from actions.manual_series_mode import build_to_path as build_blank_slate_path
 from core.info_extractors import extract_episode_info
 
 
@@ -127,6 +128,32 @@ class EpisodeOffsetTests(unittest.TestCase):
             f"{expected_show} (2005-2026) [tvdb73141]",
         )
         self.assertTrue(destination.name.startswith(f"{expected_show} - S01E01"))
+
+    def test_blank_slate_reuses_source_folder_year_and_multiple_ids(self):
+        from actions import manual_series_tvdb_scraper
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            series_dir = Path(temp_dir) / "destination"
+            source = (
+                Path(temp_dir)
+                / "Pokemon Chronicles (1998-2004) [tvdb72975] [tt1234567]"
+                / "Pokémon Chronicles - S01E08 - Showdown At The Oak C.mkv"
+            )
+            expected_folder = (
+                "Pokémon Chronicles (1998-2004) [tvdb72975] [tt1234567]"
+            )
+
+            with patch("actions.manual_series_mode.SERIES_DIR", series_dir):
+                plain_destination = build_blank_slate_path(source)
+
+            with (
+                patch.object(manual_series_tvdb_scraper, "SERIES_DIR", series_dir),
+                patch.object(manual_series_tvdb_scraper, "get_tvdb_url_for_show", return_value=None),
+            ):
+                tvdb_destination = manual_series_tvdb_scraper.build_to_path(source)
+
+        self.assertEqual(plain_destination.parent.parent.name, expected_folder)
+        self.assertEqual(tvdb_destination.parent.parent.name, expected_folder)
 
     def test_tvdb_scraper_skips_files_already_at_suggested_path(self):
         from actions import manual_series_tvdb_scraper

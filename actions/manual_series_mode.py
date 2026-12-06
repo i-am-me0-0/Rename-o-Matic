@@ -41,9 +41,9 @@
 #   - no imdb_cache.json reads (that's what get_folder_imdb_id falls back to, so we
 #     don't call it -- we only regex the folder/show text directly for an embedded id)
 #
-# If a year or IMDb id is genuinely embedded in the filename/folder text, we use it.
-# Otherwise we leave literal YEAR / ttXXXXXXX placeholders for the user to fill in
-# by hand when reviewing planned_renames.json.
+# If a year or recognized series IDs are already in the filename/source folder,
+# we keep them. Otherwise we leave YEAR / ttXXXXXXX placeholders for the user to
+# fill in by hand when reviewing planned_renames.json.
 
 import json
 import re
@@ -51,6 +51,7 @@ from pathlib import Path
 from config import SERIES_DIR, PLANNED_RENAMES_FILE
 from core.file_utils import is_video_file
 from core.info_extractors import extract_episode_info
+from core.blank_slate import extract_existing_series_metadata
 
 YEAR_PLACEHOLDER = "YEAR"
 IMDB_PLACEHOLDER = "ttXXXXXXX"
@@ -112,20 +113,18 @@ def build_to_path(file: Path):
     # Strip an embedded year out of the parsed show name so we don't end up
     # with "Show (2007) (YEAR)" -- use the embedded year if we found one.
     show, embedded_year = extract_embedded_year(show_raw)
-    year_str = embedded_year or YEAR_PLACEHOLDER
+    source_year, source_ids = extract_existing_series_metadata(file, show_raw)
+    year_str = source_year or embedded_year or YEAR_PLACEHOLDER
 
-    # Prefer an IMDb id already embedded in the show text or the parent folder
-    # name over the placeholder -- but never fall back to any on-disk cache.
-    imdb_id = (
-        extract_embedded_imdb_id(show_raw)
-        or extract_embedded_imdb_id(file.parent.name)
-        or IMDB_PLACEHOLDER
-    )
+    # Keep identifiers already in the source series folder/title; do not query
+    # any cache because this is only a blank-slate preview.
+    series_ids = source_ids or [IMDB_PLACEHOLDER]
 
     season_str = f"S{season:02}"
     ep_str = build_episode_suffix(episode)
 
-    show_folder = f"{show} ({year_str}) [{imdb_id}]"
+    id_suffix = " ".join(f"[{series_id}]" for series_id in series_ids)
+    show_folder = f"{show} ({year_str}) {id_suffix}"
     season_folder = f"Season {season:02}"
 
     episode_filename = f"{show} - {season_str}{ep_str}"

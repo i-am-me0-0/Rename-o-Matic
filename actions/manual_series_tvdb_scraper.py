@@ -1,8 +1,9 @@
 # actions/manual_series_tvdb_scraper.py
 #
 # Same blank-slate behaviour as the plain blank-slate script (parses filenames
-# with core.info_extractors.extract_episode_info, builds "Show (Year) [ID]/
-# Season SS/Show - SxxEyy [extras].ext" paths, plus optional TVDB enrichment
+# with core.info_extractors.extract_episode_info, preserves source-folder years
+# and IDs, and builds "Show (Year) [ID]/Season SS/Show - SxxEyy [extras].ext"
+# paths, plus optional TVDB enrichment
 # that persists (year, TVDB show id, episode titles, episode ids) in
 # imdb_cache.json and media_metadata.json for use by the normal preview.
 #
@@ -34,6 +35,7 @@ from urllib.parse import urlsplit, urlunsplit
 from config import SERIES_DIR, PLANNED_RENAMES_FILE, IMDB_CACHE_FILE
 from core.file_utils import is_video_file
 from core.info_extractors import extract_episode_info
+from core.blank_slate import extract_existing_series_metadata
 from core.media_metadata_cache import set_entry, add_episode_to_series
 
 YEAR_PLACEHOLDER = "YEAR"
@@ -103,8 +105,8 @@ def prompt_season_order_tk(show_title: str = "") -> int:
 
 def prompt_for_tvdb_url_tk(show_title: str) -> Optional[str]:
     """Ask the user for a TheTVDB series URL for a show that isn't cached yet.
-    Returns None if skipped (that show is simply left un-enriched with
-    YEAR/ttXXXXXXX placeholders, same as the plain blank-slate script).
+    Returns None if skipped (that show is left un-enriched; any existing
+    source-folder metadata is preserved, otherwise placeholders remain).
     """
     root = _get_root()
     win = tk.Toplevel(root)
@@ -819,12 +821,9 @@ def build_to_path(file: Path):
 
     show, embedded_year = extract_embedded_year(show_raw)
 
-    year_str = embedded_year or YEAR_PLACEHOLDER
-    show_id = (
-        extract_embedded_imdb_id(show_raw)
-        or extract_embedded_imdb_id(file.parent.name)
-        or IMDB_PLACEHOLDER
-    )
+    source_year, source_ids = extract_existing_series_metadata(file, show_raw)
+    year_str = source_year or embedded_year or YEAR_PLACEHOLDER
+    show_ids = source_ids or [IMDB_PLACEHOLDER]
     ep_title = ""
     ep_id = ""
     output_show = show
@@ -839,13 +838,17 @@ def build_to_path(file: Path):
             if tvdb_show_title:
                 output_show, _ = extract_embedded_year(tvdb_show_title)
                 output_show = output_show.strip() or show
-            if not embedded_year and metadata.get("year") and metadata["year"] != "YEAR":
+            if year_str == YEAR_PLACEHOLDER and metadata.get("year") and metadata["year"] != "YEAR":
                 year_str = metadata["year"]
                 end_year = metadata.get("end_year")
                 if end_year and str(end_year) != str(year_str):
                     year_str = f"{year_str}-{end_year}"
-            if show_id == IMDB_PLACEHOLDER and metadata.get("tvdb_show_id") not in (None, "TVDB_UNKNOWN"):
+            if (
+                show_ids == [IMDB_PLACEHOLDER]
+                and metadata.get("tvdb_show_id") not in (None, "TVDB_UNKNOWN")
+            ):
                 show_id = f"tvdb{metadata['tvdb_show_id']}"
+                show_ids = [show_id]
                 cache = _load_imdb_cache()
                 cache_key = get_tvdb_cache_key(file, show)
                 folder_key = cache_key
@@ -882,7 +885,8 @@ def build_to_path(file: Path):
     from actions.preview import sanitize_path_component, validate_and_sanitize_path
 
     output_show = sanitize_path_component(output_show)
-    show_folder = f"{output_show} ({year_str}) [{show_id}]"
+    id_suffix = " ".join(f"[{series_id}]" for series_id in show_ids)
+    show_folder = f"{output_show} ({year_str}) {id_suffix}"
     season_folder = f"Season {season:02}"
 
     episode_filename = format_tvdb_episode_name(

@@ -43,6 +43,7 @@ class BatchEditPlannedRenames(tk.Frame):
         self.master = master
         self.renames = self.load_renames()
         self.entry_widgets = {}  # map idx → (include_var, entry_widget, base_dir)
+        self.folder_entries = {}
         self.build_ui()
 
     # ---------------- File Handling ----------------
@@ -116,6 +117,7 @@ class BatchEditPlannedRenames(tk.Frame):
         for widget in self.scroll_frame.winfo_children():
             widget.destroy()
         self.entry_widgets.clear()
+        self.folder_entries.clear()
 
         # Top-level: Movies/ and Series/
         movies_top = CollapsibleFrame(self.scroll_frame, text="Movies/")
@@ -142,26 +144,37 @@ class BatchEditPlannedRenames(tk.Frame):
         for root, items in grouped.get("movie", {}).items():
             root_frame = CollapsibleFrame(movies_top.body, text=root + "/")
             root_frame.pack(fill="x", padx=20, pady=2, anchor="w")
+            self.add_folder_include_button(root_frame)
 
             for idx, entry in items:
                 rel_parts = self.split_path(entry["to"])[1:]  # drop root
-                self.add_entry(root_frame.body, rel_parts, idx, entry)
+                self.add_entry(root_frame.body, rel_parts, idx, entry, root_frame)
 
         # Build Series tree
         for root, items in grouped.get("series", {}).items():
             root_frame = CollapsibleFrame(series_top.body, text=root + "/")
             root_frame.pack(fill="x", padx=20, pady=2, anchor="w")
+            self.add_folder_include_button(root_frame)
 
             for idx, entry in items:
                 rel_parts = self.split_path(entry["to"])[1:]  # drop root
-                self.add_entry(root_frame.body, rel_parts, idx, entry)
+                self.add_entry(root_frame.body, rel_parts, idx, entry, root_frame)
 
-    def add_entry(self, parent, rel_parts, idx, entry):
+    def add_folder_include_button(self, folder_frame):
+        self.folder_entries[folder_frame] = []
+        ttk.Button(
+            folder_frame.header,
+            text="Toggle Include",
+            command=lambda folder=folder_frame: self.toggle_include_for_folder(folder),
+        ).pack(side="left", padx=5)
+
+    def add_entry(self, parent, rel_parts, idx, entry, root_frame):
         """
         Add an entry into the tree explorer, creating folders as needed.
         rel_parts: path parts *after root*
         """
         frame = parent
+        folder_frames = [root_frame]
         for folder in rel_parts[:-1]:
             found = None
             for child in frame.winfo_children():
@@ -171,6 +184,8 @@ class BatchEditPlannedRenames(tk.Frame):
             if not found:
                 found = CollapsibleFrame(frame, text=folder + "/")
                 found.pack(fill="x", padx=20, pady=1, anchor="w")
+                self.add_folder_include_button(found)
+            folder_frames.append(found)
             frame = found.body
 
         # Last part = filename
@@ -192,6 +207,14 @@ class BatchEditPlannedRenames(tk.Frame):
         txt.pack(side="left", fill="x", expand=True)
 
         self.entry_widgets[idx] = (inc_var, txt, base_dir)
+        for folder_frame in folder_frames:
+            self.folder_entries[folder_frame].append(idx)
+
+    def toggle_include_for_folder(self, folder_frame):
+        entry_indices = self.folder_entries[folder_frame]
+        new_val = 0 if all(self.entry_widgets[idx][0].get() for idx in entry_indices) else 1
+        for idx in entry_indices:
+            self.entry_widgets[idx][0].set(new_val)
 
     def set_include_for_all(self):
         if not self.renames:
