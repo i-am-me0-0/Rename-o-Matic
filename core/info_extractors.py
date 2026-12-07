@@ -130,9 +130,9 @@ def extract_episode_info(filename, folder_name=None):
 
     # 0. Multi-episode patterns (e.g. S03E04E05, S03E04-E05)
     multi_patterns = [
-        r"^(.*?)\s*[-_. ]*s(\d{1,2})e(\d{1,2})e(\d{1,2})[-_. ]*(.*)$",
+        r"^(.*?)\s*[-_. ]*s((?:(?:19|20)\d{2}|\d{1,2}))e(\d{1,2})e(\d{1,2})[-_. ]*(.*)$",
         # require a real separator and explicit second episode marker to avoid matching single E07 as E00-E07
-        r"^(.*?)\s*[-_. ]*s(\d{1,2})e(\d{1,2})\s*[-_. ]+e(\d{1,2})[-_. ]*(.*)$",
+        r"^(.*?)\s*[-_. ]*s((?:(?:19|20)\d{2}|\d{1,2}))e(\d{1,2})\s*[-_. ]+e(\d{1,2})[-_. ]*(.*)$",
     ]
     for pattern in multi_patterns:
         match = re.match(pattern, filename, re.I)
@@ -149,8 +149,8 @@ def extract_episode_info(filename, folder_name=None):
 
     # 1. Try to extract season/episode patterns first (always prefer explicit S/E)
     patterns = [
-        r"^(.*?)\s*[-_. ]*s(\d{1,2})e(\d{1,2})[-_. ]*(.*)$",
-        r"^(.*?)\s*[-_. ]*season\s*(\d{1,2})[^\d]*(?:episode)?\.?\s*(\d{1,2})?[-_. ]*(.*)?$",
+        r"^(.*?)\s*[-_. ]*s((?:(?:19|20)\d{2}|\d{1,2}))e(\d{1,2})[-_. ]*(.*)$",
+        r"^(.*?)\s*[-_. ]*season\s*((?:(?:19|20)\d{2}|\d{1,2}))[^\d]*(?:episode)?\.?\s*(\d{1,2})?[-_. ]*(.*)?$",
 
         #episode regex with \b boundary should prevent resolution from being parsed as ep
         r"^(.*?)\s*[-_. ]*e(p?)(\d{1,2})[-_. ]*(.*)?$",

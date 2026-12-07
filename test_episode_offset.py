@@ -129,6 +129,23 @@ class EpisodeOffsetTests(unittest.TestCase):
         )
         self.assertTrue(destination.name.startswith(f"{expected_show} - S01E01"))
 
+    def test_tvdb_output_preserves_year_based_season_number(self):
+        from actions import manual_series_tvdb_scraper
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            series_dir = Path(temp_dir)
+            source = series_dir / "MythBusters - S2003E01 - Pilot.mkv"
+            source.touch()
+
+            with (
+                patch.object(manual_series_tvdb_scraper, "SERIES_DIR", series_dir),
+                patch.object(manual_series_tvdb_scraper, "get_tvdb_url_for_show", return_value=None),
+            ):
+                destination = manual_series_tvdb_scraper.build_to_path(source)
+
+        self.assertEqual(destination.parent.name, "Season 2003")
+        self.assertTrue(destination.name.startswith("MythBusters - S2003E01"))
+
     def test_blank_slate_reuses_source_folder_year_and_multiple_ids(self):
         from actions import manual_series_tvdb_scraper
 

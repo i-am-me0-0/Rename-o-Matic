@@ -33,6 +33,16 @@ class ExtractMovieInfoFallbackTests(unittest.TestCase):
 
 
 class ExtractEpisodeInfoFallbackTests(unittest.TestCase):
+    def test_extracts_year_based_season_number(self):
+        show, season, episode, extras = extract_episode_info(
+            "MythBusters - S2003E01 - Pilot"
+        )
+
+        self.assertEqual(show, "MythBusters")
+        self.assertEqual(season, 2003)
+        self.assertEqual(episode, 1)
+        self.assertEqual(extras, "Pilot")
+
     def test_uses_folder_name_when_filename_has_no_show(self):
         show, season, episode, extras = extract_episode_info("S01E02 [720p]", folder_name="The Office")
 
