@@ -41,6 +41,7 @@ from core.media_metadata_cache import set_entry, add_episode_to_series
 YEAR_PLACEHOLDER = "YEAR"
 IMDB_PLACEHOLDER = "ttXXXXXXX"
 TVDB_DEBUG = False
+WINDOWS_SAFE_PATH_LENGTH = 240
 
 IMDB_ID_RE = re.compile(r'(tt\d{7,8})')
 # Matches "(2007)" or "(1982-1986)" / "(1982-1986)" (en/em dash) embedded in a title
@@ -808,6 +809,10 @@ def get_tvdb_cache_key(file: Path, show: str) -> Optional[str]:
         return show.strip() or None
 
 
+def _windows_path_length(path: Path) -> int:
+    return len(str(path).encode("utf-16-le")) // 2
+
+
 def build_to_path(file: Path):
     ext = file.suffix
     show_raw, season, episode, extras = extract_episode_info(file.stem)
@@ -877,7 +882,7 @@ def build_to_path(file: Path):
                     _save_imdb_cache(cache)
             ep_data = get_episode_from_cache(tvdb_url, season, episode, show_title=show)
             if ep_data and ep_data.get("title"):
-                ep_title = ep_data["title"]
+                ep_title = str(ep_data["title"]).strip()
             if ep_data and ep_data.get("tvdb_id"):
                 ep_id = f"tvdb{ep_data['tvdb_id']}"
     # ---------------------------------------------------------------
@@ -889,21 +894,42 @@ def build_to_path(file: Path):
     show_folder = f"{output_show} ({year_str}) {id_suffix}"
     season_folder = f"Season {season:02}"
 
-    episode_filename = format_tvdb_episode_name(
-        output_show,
-        season,
-        episode,
-        ep_title=ep_title,
-        extras=extras,
-        ep_id=ep_id,
-    )
-    episode_filename += ext
+    extras = _remove_episode_title_from_extras(ep_title, extras)
 
-    destination = Path(SERIES_DIR) / show_folder / season_folder / episode_filename
-    try:
-        destination = Path(validate_and_sanitize_path(str(destination)))
-    except Exception as e:
-        _tvdb_debug(f"Normal filename sanitizer unavailable, using unsanitized path: {e}")
+    def make_destination(title: str) -> Path:
+        episode_filename = format_tvdb_episode_name(
+            output_show,
+            season,
+            episode,
+            ep_title=title,
+            extras=extras,
+            ep_id=ep_id,
+        ) + ext
+        path = Path(SERIES_DIR) / show_folder / season_folder / episode_filename
+        try:
+            return Path(validate_and_sanitize_path(str(path)))
+        except Exception as e:
+            _tvdb_debug(f"Normal filename sanitizer unavailable, using unsanitized path: {e}")
+            return path
+
+    destination = make_destination(ep_title)
+    path_length = _windows_path_length(destination)
+    original_title_length = len(ep_title)
+    while path_length > WINDOWS_SAFE_PATH_LENGTH and ep_title:
+        excess = path_length - WINDOWS_SAFE_PATH_LENGTH
+        keep = max(0, len(ep_title) - excess)
+        if keep == len(ep_title):
+            keep -= 1
+        ep_title = ep_title[:keep].rstrip()
+        destination = make_destination(ep_title)
+        path_length = _windows_path_length(destination)
+    if len(ep_title) < original_title_length:
+        print(
+            f"Trimmed TVDB episode title for {file.name}: "
+            f"{original_title_length} -> {len(ep_title)} characters "
+            f"(destination {path_length}/{WINDOWS_SAFE_PATH_LENGTH}).",
+            flush=True,
+        )
     return destination
 
 
@@ -920,6 +946,14 @@ def main():
     for file in Path(SERIES_DIR).rglob("*"):
         if file.is_file() and is_video_file(file):
             to_path = build_to_path(file)
+            path_length = _windows_path_length(to_path)
+            if path_length > WINDOWS_SAFE_PATH_LENGTH:
+                print(
+                    f"Skipping: destination path remains too long "
+                    f"({path_length} characters): {to_path}",
+                    flush=True,
+                )
+                continue
             if _paths_are_same(file, to_path):
                 _tvdb_debug(f"Skipping already correctly named file: {file}")
                 continue
